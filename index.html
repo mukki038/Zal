@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>ZAL — Mashg'ulot dasturi</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #EFEEE9; color: #17181A; font-family: 'Inter', system-ui, sans-serif; }
+  input, button { font-family: inherit; }
+  input:focus, button:focus-visible { outline: 2px solid #17181A; outline-offset: 1px; }
+  .h-eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #8A897F; }
+  .h-title { font-family: 'Barlow Condensed'; font-weight: 800; text-transform: uppercase; letter-spacing: .01em; }
+  .exname { background: transparent; border: none; border-bottom: 1px dashed transparent; font-weight: 700; font-size: 15px; width: 100%; padding: 2px 0; color: #17181A; }
+  .exname:focus { border-bottom-color: #B9B7AE; }
+  .mini { width: 100%; border: 1px solid #D8D6CD; border-radius: 6px; padding: 6px 4px; text-align: center; font-size: 13px; background: #FBFAF7; }
+  .setinput { width: 100%; border: 1.5px solid #D8D6CD; border-radius: 8px; padding: 9px 4px; font-size: 13.5px; background: #fff; text-align: center; }
+  .setinput:focus { border-color: #17181A; }
+  .chip { border: 1.5px solid #C9C7BE; background: transparent; border-radius: 999px; padding: 6px 13px; font-size: 13px; font-weight: 600; cursor: pointer; color: #55554E; }
+  .chip.on { background: #17181A; color: #EFEEE9; border-color: #17181A; }
+  .daytab { flex: 1; border: none; cursor: pointer; padding: 11px 0 9px; font-family: 'Barlow Condensed'; font-weight: 800; font-size: 19px; letter-spacing: .06em; text-transform: uppercase; background: #E3E1D8; color: #7A7970; border-top: 4px solid transparent; }
+  .daytab.on { background: #FBFAF7; color: #17181A; }
+  .xbtn { background: transparent; border: none; cursor: pointer; color: #A6A49B; font-size: 15px; padding: 4px 6px; line-height: 1; }
+  .ssbtn { background: #EFEEE9; border: none; cursor: pointer; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; padding: 3px 7px; border-radius: 5px; color: #55554E; }
+  .linkedit { width: 100%; border: 1.5px solid #1D4FA1; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; background: #fff; margin-top: 6px; }
+  .techbox { background: #F5F4EF; border-radius: 10px; padding: 12px; margin-top: 10px; display: flex; gap: 12px; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #E4E2D9; border-radius: 16px; padding: 20px; }
+  .btn-primary { width: 100%; padding: 14px; border-radius: 12px; border: none; cursor: pointer; font-weight: 800; font-size: 16px; color: #fff; }
+  .btn-ghost { width: 100%; padding: 13px; border-radius: 12px; border: 1.5px solid #C9C7BE; background: transparent; font-weight: 700; font-size: 14px; color: #55554E; cursor: pointer; }
+  .seg { flex: 1; padding: 12px; border-radius: 12px; cursor: pointer; font-weight: 700; font-size: 15px; background: #fff; color: #17181A; border: 1px solid #E4E2D9; }
+  .seg.on { background: #17181A; color: #EFEEE9; border-color: #17181A; }
+  .field { width: 100%; border: 1.5px solid #D8D6CD; border-radius: 12px; padding: 12px 14px; font-size: 16px; background: #fff; }
+  .lbl { font-size: 11px; font-weight: 700; color: #8A897F; margin-bottom: 4px; text-transform: uppercase; }
+  .navbtn { flex: 1; border: none; background: none; cursor: pointer; padding: 10px 0 12px; font-size: 11px; font-weight: 700; letter-spacing: .05em; color: #8A897F; text-transform: uppercase; }
+  .navbtn.on { color: #17181A; }
+  .goalbtn { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; cursor: pointer; background: #fff; border: 1px solid #E4E2D9; border-radius: 14px; padding: 16px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+import { h, render } from "https://esm.sh/preact@10.19.3";
+import { useState, useEffect, useRef, useCallback } from "https://esm.sh/preact@10.19.3/hooks";
+import htm from "https://esm.sh/htm@3.1.1";
+const html = htm.bind(h);
+
+/* ═══ SOZLAMALAR ═══
+   6-qadamda AI Murabbiy uchun Cloudflare Worker havolasi shu yerga yoziladi.
+   Bo'sh qoldirilsa, Murabbiy "tez kunda" rejimida turadi. */
+const WORKER_URL = "";
+
+const TG = window.Telegram?.WebApp;
+if (TG) { TG.ready(); TG.expand(); }
+
+/* ═══ SAQLASH: Telegram CloudStorage (4KB/kalit chekloviga bo'lib saqlash) yoki localStorage ═══ */
+const CHUNK = 3500;
+const cloud = TG?.CloudStorage;
+const rawGet = (k) => new Promise((res) => {
+  if (cloud) cloud.getItem(k, (e, v) => res(e ? null : (v || null)));
+  else { try { res(localStorage.getItem(k)); } catch { res(null); } }
+});
+const rawSet = (k, v) => new Promise((res) => {
+  if (cloud) cloud.setItem(k, v, () => res());
+  else { try { localStorage.setItem(k, v); } catch {} res(); }
+});
+const rawDel = (k) => new Promise((res) => {
+  if (cloud) cloud.removeItem(k, () => res());
+  else { try { localStorage.removeItem(k); } catch {} res(); }
+});
+const store = {
+  async get(key) {
+    const meta = await rawGet(key + "_n");
+    if (!meta) return await rawGet(key); // eski, bo'linmagan format
+    let out = "";
+    for (let i = 0; i < +meta; i++) out += (await rawGet(key + "_" + i)) || "";
+    return out || null;
+  },
+  async set(key, value) {
+    const n = Math.ceil(value.length / CHUNK);
+    for (let i = 0; i < n; i++) await rawSet(key + "_" + i, value.slice(i * CHUNK, (i + 1) * CHUNK));
+    const old = await rawGet(key + "_n");
+    if (old && +old > n) for (let i = n; i < +old; i++) await rawDel(key + "_" + i);
+    await rawSet(key + "_n", String(n));
+  },
+  async del(key) {
+    const meta = await rawGet(key + "_n");
+    if (meta) { for (let i = 0; i < +meta; i++) await rawDel(key + "_" + i); await rawDel(key + "_n"); }
+    await rawDel(key);
+  },
+};
+
+/* ═══ MA'LUMOTLAR ═══ */
+const PLATE = ["#C8302E", "#1D4FA1", "#D99A0B"];
+const IMG_BASE = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
+
+const MEDIA = {
+  "Incline Chest Press Machine": { db: "Leverage_Incline_Chest_Press", tip: "Kuraklarni orqaga tortib o'tiring, dastaklarni ko'krak yuqorisiga itaring. Tirsaklar 45°, pastga nazorat bilan." },
+  "Seated Shoulder Press Machine": { db: "Leverage_Shoulder_Press", tip: "Bel suyanchiqda, dastaklarni tepaga itaring. Tirsakni to'liq qulflamang." },
+  "Seated Barbell Curl": { db: "Barbell_Curl", tip: "Tirsaklar tanaga yopishgan, faqat bilak harakatlanadi. Tebranmasdan, sekin tushiring." },
+  "Cable Rope Overhead Tricep Extension": { db: "Cable_Rope_Overhead_Triceps_Extension", tip: "Arqonni bosh ortidan oldinga to'liq yozing, tirsaklar joyida. Yuqorida uchlarini ajrating." },
+  "Underhand Lat Pulldown": { db: "Underhand_Cable_Pulldowns", tip: "Kaftlar o'zingizga qaragan, dastani ko'krakka torting. Orqa bilan torting, qo'l bilan emas." },
+  "Leg Extensions": { db: "Leg_Extensions", tip: "Oyoqlarni to'liq yozing, yuqorida 1 soniya ushlang, pastga sekin." },
+  "Adduction Machine": { db: "Thigh_Adductor", tip: "Oyoqlarni ichkariga siqing — son ichki mushaklari. Sekin, to'liq amplituda." },
+  "Abduction Machine": { db: "Thigh_Abductor", tip: "Oyoqlarni tashqariga oching — dumba yon mushaklari. Yuqorida 1 soniya ushlang." },
+  "Chest Supported T-Bar Row": { db: "Lying_T-Bar_Row", tip: "Ko'krak suyanchiqda, qoringa torting. Kuraklarni qisib, 1 soniya ushlang." },
+  "Chest Fly Machine": { db: "Butterfly", tip: "Tirsaklar biroz bukilgan, oldinda birlashtiring. Ko'krak markazda qisiladi." },
+  "Machine Preacher Curl": { db: "Machine_Preacher_Curls", tip: "Tirsaklar yostiqchada. Yuqorida qising, pastda to'liq bo'shatmang." },
+  "Standing DB Side Lateral Raises": { db: "Side_Lateral_Raise", tip: "Gantellarni yelka darajasigacha yon tomonga. Tanani tebratmasdan." },
+  "Straight Bar Cable Pushdown": { db: "Triceps_Pushdown", tip: "Tirsaklar tanada, dastani pastga to'liq bosing. Faqat bilak harakatlanadi." },
+  "Seated Leg Curl": { db: "Seated_Leg_Curl", tip: "Yostiqcha to'piq ortida, pastga torting. Orqa sonda qisilishni his qiling." },
+  "Standing Calf Raise Machine": { db: "Standing_Calf_Raises", tip: "Oyoq uchida to'liq ko'tarilib 1 soniya ushlang, tovonni chuqur tushiring." },
+  "Seated Calf Raise Machine": { db: "Seated_Calf_Raise", tip: "Tizza ustida yostiqcha, oyoq uchida ko'tariling. Sekin temp." },
+  "Leg Press Wide Stance": { db: "Leg_Press", tip: "Oyoqlar keng, tizza 90°gacha. Tizzani qulflamang, bel doim suyanchiqda!" },
+  "Lying Leg Curl": { db: "Lying_Leg_Curls", tip: "Tovonlarni dumbaga torting, sonlar stoldan ko'tarilmasin." },
+  "Smith Machine Incline Bench Press": { db: "Smith_Machine_Incline_Bench_Press", tip: "Ko'krak yuqorisiga tushiring, kuraklar qisilgan, bilaklar tik." },
+  "Pec Deck": { db: "Butterfly", tip: "Oldinda birlashtiring — qisilish ko'krakda, yelkada emas." },
+  "DB Shrugs": { db: "Dumbbell_Shrug", tip: "Yelkalarni tik yuqoriga, aylantirmasdan. 1 soniya ushlab tushiring." },
+  "Hyperextensions": { db: "Hyperextensions_Back_Extensions", tip: "Tana va oyoq bir chiziqda to'xtang — orqaga ortiqcha egilmang." },
+  "Hanging Leg Raise": { db: "Hanging_Leg_Raise", tip: "Tebranmasdan, press bilan ko'taring. Pastga nazorat bilan." },
+};
+
+let _id = 0;
+const uid = () => "ex_" + Date.now() + "_" + _id++;
+const emptyLogs = () => ({ 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] });
+const mkEx = (name, sets, reps, rir = "", superset = false, link = "") =>
+  ({ id: uid(), name, sets, reps, rir, superset, link, logs: emptyLogs() });
+
+const dayTemplate = () => [
+  { name: "Day 1", exercises: [
+    mkEx("Incline Chest Press Machine", "3", "10-12"), mkEx("Seated Shoulder Press Machine", "3", "10-12"),
+    mkEx("Seated Barbell Curl", "3", "10-12"), mkEx("Cable Rope Overhead Tricep Extension", "3", "12-15"),
+    mkEx("Underhand Lat Pulldown", "3", "10-12"), mkEx("Leg Extensions", "4", "10-12"),
+    mkEx("Adduction Machine", "3", "12-15", "", true), mkEx("Abduction Machine", "3", "12-15", "", true),
+  ]},
+  { name: "Day 2", exercises: [
+    mkEx("Chest Supported T-Bar Row", "3", "10-12"), mkEx("Chest Fly Machine", "3", "10-15"),
+    mkEx("Machine Preacher Curl", "3", "8-12"), mkEx("Standing DB Side Lateral Raises", "3", "12-15"),
+    mkEx("Straight Bar Cable Pushdown", "2", "10-12"), mkEx("Seated Leg Curl", "4", "10-12"),
+    mkEx("Standing Calf Raise Machine", "3", "10-12", "", true), mkEx("Seated Calf Raise Machine", "3", "10-12", "", true),
+  ]},
+  { name: "Day 3", exercises: [
+    mkEx("Leg Press Wide Stance", "4", "12-15"), mkEx("Lying Leg Curl", "3", "10-12"),
+    mkEx("Smith Machine Incline Bench Press", "2", "8-12"), mkEx("Pec Deck", "2", "10-13"),
+    mkEx("DB Shrugs", "3", "12-15"), mkEx("Hyperextensions", "3", "12-15", "", true),
+    mkEx("Hanging Leg Raise", "3", "15-20", "", true),
+  ]},
+];
+const defaultProgram = () => ({ blocks: [
+  { name: "Blok 1", days: dayTemplate() },
+  { name: "Blok 2", days: dayTemplate() },
+]});
+
+const GOALS = [
+  { id: "lose", icon: "🔥", title: "Vazn yo'qotish", sub: "Yog'ni kamaytirish", kcal: -400 },
+  { id: "gain", icon: "💪", title: "Mushak orttirish", sub: "Massa yig'ish", kcal: 300 },
+  { id: "fit", icon: "⚖️", title: "Formani saqlash", sub: "Sog'lom turmush", kcal: 0 },
+];
+const ACTIVITY = { 2: 1.375, 3: 1.45, 4: 1.55, 5: 1.6 };
+function calc(p) {
+  const bmr = p.gender === "m"
+    ? 10 * p.weight + 6.25 * p.height - 5 * p.age + 5
+    : 10 * p.weight + 6.25 * p.height - 5 * p.age - 161;
+  const tdee = bmr * (ACTIVITY[p.days] || 1.45);
+  const goal = GOALS.find((g) => g.id === p.goal) || GOALS[2];
+  let target = Math.round(tdee + goal.kcal);
+  if (target < 1400) target = 1400;
+  return { bmr: Math.round(bmr), tdee: Math.round(tdee), target,
+    protein: Math.round(p.weight * (p.goal === "gain" ? 1.8 : 1.6)) };
+}
+const ytLink = (n) => "https://www.youtube.com/results?search_query=" + encodeURIComponent("how to " + n + " proper form");
+const openLink = (url) => { if (TG) TG.openLink(url); else window.open(url, "_blank"); };
+const openTg = (url) => { if (TG && url.includes("t.me")) TG.openTelegramLink(url); else openLink(url); };
+
+const migrate = (s) => {
+  for (const b of s.blocks) for (const d of b.days) for (const ex of d.exercises) {
+    if (ex.link === undefined) ex.link = "";
+    if (!ex.logs) ex.logs = emptyLogs();
+    for (let w = 1; w <= 6; w++) {
+      const v = ex.logs[w];
+      if (typeof v === "string") ex.logs[w] = v ? [v] : [];
+      if (!Array.isArray(ex.logs[w])) ex.logs[w] = [];
+    }
+  }
+  return s;
+};
+const K_PROGRAM = "zal_prog", K_PROFILE = "zal_prof";
+
+/* ═══ KOMPONENTLAR ═══ */
+function ExerciseImage({ dbId, size }) {
+  const [frame, setFrame] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (failed || !dbId) return;
+    const t = setInterval(() => setFrame((f) => (f ? 0 : 1)), 1100);
+    return () => clearInterval(t);
+  }, [failed, dbId]);
+  const box = { width: size + "px", height: size + "px", borderRadius: "10px" };
+  if (!dbId || failed)
+    return html`<div style=${{ ...box, background: "#EFEEE9", display: "grid", placeItems: "center", fontSize: (size > 100 ? 34 : 22) + "px" }}>🏋️</div>`;
+  return html`<img src=${IMG_BASE + dbId + "/" + frame + ".jpg"} onError=${() => setFailed(true)}
+    style=${{ ...box, objectFit: "cover", background: "#EFEEE9", border: "1px solid #E4E2D9" }} />`;
+}
+
+function Onboarding({ onDone }) {
+  const [step, setStep] = useState(0);
+  const [p, setP] = useState({ goal: null, gender: null, age: "", height: "", weight: "", days: 3 });
+  const num = (v) => v.replace(/[^0-9]/g, "").slice(0, 3);
+  const valid = p.goal && p.gender && +p.age >= 14 && +p.age <= 80 && +p.height >= 120 && +p.height <= 230 && +p.weight >= 35 && +p.weight <= 250;
+
+  const wrap = (children) => html`<div style=${{ maxWidth: "480px", margin: "0 auto", padding: "34px 20px" }}>${children}</div>`;
+  const head = (s, t) => html`
+    <div class="h-eyebrow">${s}</div>
+    <h2 class="h-title" style=${{ fontSize: "32px", margin: "4px 0 20px" }}>${t}</h2>`;
+
+  if (step === 0) return wrap(html`
+    ${head("1 / 3 · Maqsad", "Nima uchun shug'ullanasiz?")}
+    ${GOALS.map((g) => html`
+      <button class="goalbtn" onClick=${() => { setP({ ...p, goal: g.id }); setStep(1); }}>
+        <span style=${{ fontSize: "28px" }}>${g.icon}</span>
+        <span>
+          <div style=${{ fontWeight: 700, fontSize: "16px" }}>${g.title}</div>
+          <div style=${{ fontSize: "13px", color: "#8A897F" }}>${g.sub}</div>
+        </span>
+      </button>`)}
+  `);
+
+  if (step === 1) return wrap(html`
+    ${head("2 / 3 · Ma'lumotlar", "O'zingiz haqingizda")}
+    <div style=${{ display: "flex", gap: "8px", marginBottom: "14px" }}>
+      ${[["m", "Erkak"], ["f", "Ayol"]].map(([v, l]) => html`
+        <button class=${"seg" + (p.gender === v ? " on" : "")} onClick=${() => setP({ ...p, gender: v })}>${l}</button>`)}
+    </div>
+    ${[["age", "Yosh", "mas: 25"], ["height", "Bo'y (sm)", "mas: 175"], ["weight", "Vazn (kg)", "mas: 70"]].map(([f, l, ph]) => html`
+      <div style=${{ marginBottom: "12px" }}>
+        <div class="lbl">${l}</div>
+        <input class="field" inputmode="numeric" value=${p[f]} placeholder=${ph}
+          onInput=${(e) => setP({ ...p, [f]: num(e.target.value) })} />
+      </div>`)}
+    <div class="lbl" style=${{ marginBottom: "6px" }}>Haftasiga necha kun shug'ullanasiz?</div>
+    <div style=${{ display: "flex", gap: "8px", marginBottom: "22px" }}>
+      ${[2, 3, 4, 5].map((d) => html`
+        <button class=${"seg" + (p.days === d ? " on" : "")} style=${{ padding: "11px" }} onClick=${() => setP({ ...p, days: d })}>${d}</button>`)}
+    </div>
+    <button class="btn-primary" style=${{ background: valid ? "#C8302E" : "#D8D6CD" }} disabled=${!valid} onClick=${() => setStep(2)}>
+      Davom etish →
+    </button>
+  `);
+
+  const n = calc({ ...p, age: +p.age, height: +p.height, weight: +p.weight });
+  const g = GOALS.find((x) => x.id === p.goal);
+  return wrap(html`
+    ${head("3 / 3 · Natija", "Sizning kunlik normangiz")}
+    <div class="card" style=${{ marginBottom: "14px" }}>
+      <div style=${{ display: "flex", justifyContent: "space-between", marginBottom: "14px" }}>
+        <div>
+          <div class="h-title" style=${{ fontSize: "42px", lineHeight: 1 }}>${n.target}</div>
+          <div class="lbl">kkal / kun</div>
+        </div>
+        <div style=${{ textAlign: "right" }}>
+          <div class="h-title" style=${{ fontSize: "42px", lineHeight: 1, color: "#C8302E" }}>${n.protein} g</div>
+          <div class="lbl">oqsil / kun</div>
+        </div>
+      </div>
+      <div style=${{ fontSize: "13px", color: "#55554E", lineHeight: 1.6 }}>
+        Tinch holat sarfi (BMR): ${n.bmr} kkal · Umumiy sarf (TDEE): ${n.tdee} kkal.
+        Maqsadingizga mos ${g.kcal === 0 ? "muvozanat" : g.kcal > 0 ? "profitsit" : "defitsit"} qo'llandi.
+      </div>
+    </div>
+    <div style=${{ fontSize: "12px", color: "#8A897F", lineHeight: 1.55, marginBottom: "18px" }}>
+      ⚠️ Bu hisob taxminiy va tibbiy maslahat emas. Surunkali kasallik bo'lsa, shifokor bilan maslahatlashing.
+    </div>
+    <button class="btn-primary" style=${{ background: "#17181A" }}
+      onClick=${() => onDone({ ...p, age: +p.age, height: +p.height, weight: +p.weight })}>
+      Dasturimni ochish 💪
+    </button>
+  `);
+}
+
+function CoachChat({ profile, program, block, day }) {
+  const [msgs, setMsgs] = useState([{ role: "assistant", content: "Salom! Men Murabbiy — sizning fitness maslahatchi'ngizman. Savol bering. 💪" }]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const boxRef = useRef(null);
+  useEffect(() => { if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight; }, [msgs, busy]);
+
+  if (!WORKER_URL) return html`
+    <div class="card" style=${{ margin: "10px 4px", textAlign: "center", padding: "36px 20px" }}>
+      <div style=${{ fontSize: "40px", marginBottom: "10px" }}>🤖</div>
+      <div style=${{ fontWeight: 800, fontSize: "18px", marginBottom: "8px" }}>AI Murabbiy tez kunda</div>
+      <div style=${{ fontSize: "13.5px", color: "#55554E", lineHeight: 1.6 }}>
+        Bu bo'limda sun'iy intellekt maslahatchisi ishlaydi: mashq texnikasi, dastur va
+        ovqatlanish bo'yicha savollarga o'zbek tilida javob beradi. Hozircha "TEXNIKA"
+        tugmalari va video havolalardan foydalaning.
+      </div>
+    </div>`;
+
+  const send = async (text) => {
+    const q = (text || input).trim();
+    if (!q || busy) return;
+    const next = [...msgs, { role: "user", content: q }];
+    setMsgs(next); setInput(""); setBusy(true);
+    const dayEx = program.blocks[block].days[day].exercises
+      .map((e) => e.name + " " + e.sets + "x" + e.reps + (e.superset ? " (superset)" : "")).join("; ");
+    const n = profile ? calc(profile) : null;
+    try {
+      const res = await fetch(WORKER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: next.slice(-10),
+          context: { dayEx, profile, nutrition: n },
+        }),
+      });
+      const data = await res.json();
+      setMsgs((m) => [...m, { role: "assistant", content: data.reply || "Javob ololmadim, qayta urinib ko'ring." }]);
+    } catch {
+      setMsgs((m) => [...m, { role: "assistant", content: "Ulanishda xato — internetni tekshiring." }]);
+    }
+    setBusy(false);
+  };
+  const QUICK = ["RIR nima?", "Vaznni qachon oshiraman?", "Mashqni almashtirib ber"];
+  return html`
+    <div style=${{ display: "flex", flexDirection: "column", height: "calc(100vh - 200px)", minHeight: "380px" }}>
+      <div ref=${boxRef} style=${{ flex: 1, overflowY: "auto", padding: "12px 4px" }}>
+        ${msgs.map((m) => html`
+          <div style=${{ display: "flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start", marginBottom: "8px" }}>
+            <div style=${{
+              maxWidth: "82%", padding: "10px 13px", borderRadius: "14px", fontSize: "14px", lineHeight: 1.5, whiteSpace: "pre-wrap",
+              background: m.role === "user" ? "#17181A" : "#fff",
+              color: m.role === "user" ? "#EFEEE9" : "#17181A",
+              border: m.role === "user" ? "none" : "1px solid #E4E2D9",
+            }}>${m.content}</div>
+          </div>`)}
+        ${busy && html`<div style=${{ fontSize: "13px", color: "#8A897F", padding: "4px 8px" }}>Murabbiy yozmoqda…</div>`}
+      </div>
+      <div style=${{ display: "flex", gap: "6px", overflowX: "auto", padding: "6px 2px" }}>
+        ${QUICK.map((q) => html`<button class="chip" style=${{ whiteSpace: "nowrap", background: "#fff" }} onClick=${() => send(q)} disabled=${busy}>${q}</button>`)}
+      </div>
+      <div style=${{ display: "flex", gap: "8px", paddingTop: "6px" }}>
+        <input class="field" style=${{ flex: 1 }} value=${input} placeholder="Savol yozing…"
+          onInput=${(e) => setInput(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && send()} />
+        <button onClick=${() => send()} disabled=${busy}
+          style=${{ border: "none", background: "#17181A", color: "#EFEEE9", borderRadius: "12px", padding: "0 18px", fontSize: "15px", cursor: "pointer", opacity: busy ? 0.5 : 1 }}>➤</button>
+      </div>
+    </div>`;
+}
+
+function App() {
+  const [profile, setProfile] = useState(undefined);
+  const [program, setProgram] = useState(null);
+  const [tab, setTab] = useState("dastur");
+  const [block, setBlock] = useState(0);
+  const [day, setDay] = useState(0);
+  const [week, setWeek] = useState(1);
+  const [openEx, setOpenEx] = useState(null);
+  const [linkEdit, setLinkEdit] = useState(null);
+  const [saved, setSaved] = useState("");
+  const timer = useRef(null);
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    (async () => {
+      let prof = null, prog = null;
+      try { const v = await store.get(K_PROFILE); if (v) prof = JSON.parse(v); } catch {}
+      try { const v = await store.get(K_PROGRAM); if (v) prog = migrate(JSON.parse(v)); } catch {}
+      setProfile(prof);
+      setProgram(prog || defaultProgram());
+      loaded.current = true;
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!loaded.current || !program) return;
+    setSaved("Saqlanmoqda…");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      try { await store.set(K_PROGRAM, JSON.stringify(program)); setSaved("Saqlangan ✓"); }
+      catch { setSaved("Saqlash xatosi"); }
+    }, 700);
+    return () => clearTimeout(timer.current);
+  }, [program]);
+
+  const saveProfile = async (p) => { setProfile(p); try { await store.set(K_PROFILE, JSON.stringify(p)); } catch {} };
+  const resetProfile = async () => { try { await store.del(K_PROFILE); } catch {} setProfile(null); };
+  const update = useCallback((fn) => {
+    setProgram((s) => { const c = JSON.parse(JSON.stringify(s)); fn(c); return c; });
+  }, []);
+  const setExField = (i, f, v) => update((s) => { s.blocks[block].days[day].exercises[i][f] = v; });
+  const setSetLog = (i, si, v) => update((s) => {
+    const ex = s.blocks[block].days[day].exercises[i];
+    if (!Array.isArray(ex.logs[week])) ex.logs[week] = [];
+    ex.logs[week][si] = v;
+  });
+
+  if (profile === undefined || !program)
+    return html`<div style=${{ minHeight: "100vh", display: "grid", placeItems: "center", color: "#6B6B63" }}>Yuklanmoqda…</div>`;
+  if (profile === null) return html`<${Onboarding} onDone=${saveProfile} />`;
+
+  const exercises = program.blocks[block].days[day].exercises;
+  const accent = PLATE[day];
+  const n = calc(profile);
+
+  return html`
+    <div style=${{ minHeight: "100vh", paddingBottom: "64px" }}>
+      <header style=${{ padding: "20px 18px 10px", maxWidth: "680px", margin: "0 auto" }}>
+        <div style=${{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+          <h1 class="h-title" style=${{ fontSize: "32px" }}>
+            ${tab === "dastur" ? html`3 kunlik <span style=${{ color: accent }}>Full Body</span>`
+              : tab === "murabbiy" ? html`AI <span style=${{ color: "#C8302E" }}>Murabbiy</span>` : "Profil"}
+          </h1>
+          <span style=${{ fontSize: "11px", color: "#8A897F" }}>${tab === "dastur" ? saved : ""}</span>
+        </div>
+      </header>
+
+      ${tab === "dastur" && html`
+        <div style=${{ maxWidth: "680px", margin: "0 auto", padding: "0 18px 10px" }}>
+          <div style=${{ display: "flex", gap: "8px" }}>
+            ${program.blocks.map((b, i) => html`
+              <button class=${"chip" + (block === i ? " on" : "")} onClick=${() => setBlock(i)}>${b.name}</button>`)}
+          </div>
+          <div style=${{ display: "flex", gap: "6px", marginTop: "8px", flexWrap: "wrap" }}>
+            ${[1, 2, 3, 4, 5, 6].map((w) => html`
+              <button class=${"chip" + (week === w ? " on" : "")} style=${{ padding: "6px 11px" }} onClick=${() => setWeek(w)}>
+                ${w === 6 ? "6 · Deload" : w + "-hafta"}
+              </button>`)}
+          </div>
+        </div>
+
+        <div style=${{ maxWidth: "680px", margin: "0 auto", display: "flex" }}>
+          ${program.blocks[block].days.map((d, i) => html`
+            <button class=${"daytab" + (day === i ? " on" : "")}
+              style=${day === i ? { borderTopColor: PLATE[i] } : {}} onClick=${() => setDay(i)}>${d.name}</button>`)}
+        </div>
+
+        <main style=${{ maxWidth: "680px", margin: "0 auto", background: "#FBFAF7", padding: "14px 14px 30px" }}>
+          ${exercises.map((ex, i) => {
+            const prevSS = i > 0 && exercises[i - 1].superset && ex.superset;
+            const nSets = Math.min(Math.max(parseInt(ex.sets) || 1, 1), 8);
+            const logsArr = Array.isArray(ex.logs[week]) ? ex.logs[week] : [];
+            const media = MEDIA[ex.name];
+            const isOpen = openEx === ex.id;
+            return html`
+              <div key=${ex.id} style=${{ position: "relative" }}>
+                ${prevSS && html`<div style=${{ position: "absolute", left: "16px", top: "-13px", height: "13px", width: "3px", background: accent, opacity: 0.45 }} />`}
+                <div style=${{ background: "#fff", border: "1px solid #E4E2D9", borderLeft: "4px solid " + (ex.superset ? accent : "#E4E2D9"), borderRadius: "12px", padding: "12px 12px 14px 14px", marginBottom: "12px" }}>
+                  <div style=${{ display: "flex", alignItems: "flex-start", gap: "10px" }}>
+                    <button style=${{ border: "none", background: "none", padding: 0, cursor: "pointer" }} onClick=${() => setOpenEx(isOpen ? null : ex.id)}>
+                      <${ExerciseImage} dbId=${media?.db} size=${54} />
+                    </button>
+                    <div style=${{ flex: 1 }}>
+                      <input class="exname" value=${ex.name} onInput=${(e) => setExField(i, "name", e.target.value)} />
+                      <div style=${{ display: "flex", alignItems: "center", gap: "8px", marginTop: "5px", flexWrap: "wrap" }}>
+                        <button class="ssbtn" style=${isOpen ? { background: "#17181A", color: "#EFEEE9" } : {}}
+                          onClick=${() => setOpenEx(isOpen ? null : ex.id)}>${isOpen ? "▲ YOPISH" : "▼ TEXNIKA"}</button>
+                        <button class="ssbtn" onClick=${() => setLinkEdit(linkEdit === ex.id ? null : ex.id)}>🔗</button>
+                        <button class="ssbtn" style=${ex.superset ? { background: accent, color: "#fff" } : {}}
+                          onClick=${() => update((s) => { const e2 = s.blocks[block].days[day].exercises[i]; e2.superset = !e2.superset; })}>SUPERSET</button>
+                      </div>
+                      ${linkEdit === ex.id && html`
+                        <input class="linkedit" value=${ex.link} placeholder="https://t.me/kanal/123"
+                          onInput=${(e) => setExField(i, "link", e.target.value)} />`}
+                    </div>
+                    <button class="xbtn" onClick=${() => update((s) => { s.blocks[block].days[day].exercises.splice(i, 1); })}>✕</button>
+                  </div>
+
+                  ${isOpen && html`
+                    <div class="techbox">
+                      <${ExerciseImage} dbId=${media?.db} size=${110} />
+                      <div style=${{ flex: 1 }}>
+                        <div style=${{ fontSize: "13px", lineHeight: 1.55, color: "#3A3A34" }}>
+                          ${media?.tip || "Ko'rsatma kiritilmagan — videodan foydalaning."}
+                        </div>
+                        <div style=${{ display: "flex", gap: "12px", marginTop: "8px", flexWrap: "wrap" }}>
+                          <button class="ssbtn" style=${{ color: "#C8302E", background: "none", padding: 0, fontSize: "12.5px" }}
+                            onClick=${() => openLink(ytLink(ex.name))}>▶ Video</button>
+                          ${ex.link && ex.link.trim() && html`
+                            <button class="ssbtn" style=${{ color: "#2AABEE", background: "none", padding: 0, fontSize: "12.5px" }}
+                              onClick=${() => openTg(ex.link.trim())}>✈ Telegram</button>`}
+                        </div>
+                      </div>
+                    </div>`}
+
+                  <div style=${{ display: "grid", gridTemplateColumns: "56px 76px 56px", gap: "8px", marginTop: "10px" }}>
+                    ${[["Sets", "sets"], ["Reps", "reps"], ["RIR", "rir"]].map(([l, f]) => html`
+                      <div>
+                        <div class="lbl" style=${{ fontSize: "10px", marginBottom: "3px" }}>${l}</div>
+                        <input class="mini" value=${ex[f]} placeholder=${f === "rir" ? "—" : ""}
+                          onInput=${(e) => setExField(i, f, e.target.value)} />
+                      </div>`)}
+                  </div>
+
+                  <div style=${{ marginTop: "10px" }}>
+                    <div class="lbl" style=${{ fontSize: "10px", marginBottom: "4px" }}>${week}-hafta · har set: vazn × reps</div>
+                    <div style=${{ display: "grid", gridTemplateColumns: "repeat(" + Math.min(nSets, 4) + ", 1fr)", gap: "6px" }}>
+                      ${Array.from({ length: nSets }).map((_, si) => html`
+                        <div>
+                          <div style=${{ fontSize: "9.5px", fontWeight: 700, color: "#B0AEA4", textAlign: "center", marginBottom: "2px" }}>SET ${si + 1}</div>
+                          <input class="setinput" value=${logsArr[si] || ""} placeholder="40×12"
+                            onInput=${(e) => setSetLog(i, si, e.target.value)} />
+                        </div>`)}
+                    </div>
+                  </div>
+                </div>
+              </div>`;
+          })}
+          <button class="btn-ghost" style=${{ borderStyle: "dashed" }}
+            onClick=${() => update((s) => { s.blocks[block].days[day].exercises.push(mkEx("Yangi mashq", "3", "10-12")); })}>
+            + Mashq qo'shish
+          </button>
+        </main>`}
+
+      ${tab === "murabbiy" && html`
+        <main style=${{ maxWidth: "680px", margin: "0 auto", padding: "0 14px" }}>
+          <${CoachChat} profile=${profile} program=${program} block=${block} day=${day} />
+        </main>`}
+
+      ${tab === "profil" && html`
+        <main style=${{ maxWidth: "680px", margin: "0 auto", padding: "4px 18px" }}>
+          <div class="card" style=${{ marginBottom: "12px" }}>
+            <div class="lbl" style=${{ marginBottom: "10px" }}>Kunlik norma</div>
+            <div style=${{ display: "flex", justifyContent: "space-between" }}>
+              <div>
+                <div class="h-title" style=${{ fontSize: "38px", lineHeight: 1 }}>${n.target}</div>
+                <div class="lbl">kkal</div>
+              </div>
+              <div style=${{ textAlign: "right" }}>
+                <div class="h-title" style=${{ fontSize: "38px", lineHeight: 1, color: "#C8302E" }}>${n.protein} g</div>
+                <div class="lbl">oqsil</div>
+              </div>
+            </div>
+          </div>
+          <div class="card" style=${{ marginBottom: "12px", fontSize: "14px", lineHeight: 2 }}>
+            <b>${profile.gender === "m" ? "Erkak" : "Ayol"}</b>, ${profile.age} yosh · ${profile.height} sm · ${profile.weight} kg<br />
+            Maqsad: <b>${GOALS.find((g) => g.id === profile.goal)?.title}</b> · Haftasiga ${profile.days} kun
+          </div>
+          <button class="btn-ghost" onClick=${resetProfile}>Ma'lumotlarni qayta kiritish</button>
+          <p style=${{ fontSize: "11.5px", color: "#8A897F", lineHeight: 1.55, marginTop: "14px" }}>
+            Hisoblar taxminiy, tibbiy maslahat emas. Mashg'ulot loglari alohida saqlanadi.
+          </p>
+        </main>`}
+
+      <nav style=${{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#FBFAF7", borderTop: "1px solid #E4E2D9", display: "flex", zIndex: 10 }}>
+        ${[["dastur", "🏋️ Dastur"], ["murabbiy", "🤖 Murabbiy"], ["profil", "👤 Profil"]].map(([id, label]) => html`
+          <button class=${"navbtn" + (tab === id ? " on" : "")} onClick=${() => setTab(id)}>${label}</button>`)}
+      </nav>
+    </div>`;
+}
+
+render(h(App), document.getElementById("app"));
+</script>
+</body>
+</html>
